@@ -1,0 +1,1315 @@
+/* A 1950s car showroom: turquoise enamel wall, darker floor, tail-light red button, white play area. */
+
+@font-face {
+  font-family: 'Lexend';
+  src: url('../fonts/lexend-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ---------- Colours ---------- */
+
+:root {
+  color-scheme: light;
+
+  --wall: #35c4c2;
+  --floor: #0f7f86;
+  --baseboard: #e6f7f6;
+  --on-wall: #14282b;
+  --on-floor: #ffffff;
+  --wall-hover: rgba(255, 255, 255, 0.3);
+
+  --paper: #ffffff;
+  --paper-2: #edf4f4;
+  --ink: #14282b;
+  --muted: #4a5f63;
+  --line: #d3dfe0;
+  --edge: #6b8286;
+  --focus: #14282b;
+  --warning: #a50d26;
+
+  --red: #c8102e;
+  --red-deep: #96091f;
+  --on-red: #ffffff;
+  --green: #1a7f45;
+  --on-green: #ffffff;
+  --orange: #f0a22e;
+  --on-orange: #14282b;
+
+  --plate: #14282b;
+  --on-plate: #ffffff;
+  --shadow: rgba(4, 31, 35, 0.22);
+
+  /* The drawings */
+  --chrome: #dfe6e8;
+  --car-red: #d2142f;
+  --car-red-dark: #8c0b1f;
+  --car-glass: #c5eaf2;
+  --car-shadow: rgba(0, 0, 0, 0.22);
+  --cover-light: #fbfcfc;
+  --cover-mid: #cfd6da;
+  --cover-dark: #98a3a9;
+  --cover-fold: #88949a;
+  --cover-shine: #ffffff;
+  --turntable: #f2f6f6;
+  --turntable-rim: #b4c4c6;
+  --pennant-gold: #f6c744;
+  --pennant-white: #ffffff;
+  --pennant-string: #14282b;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --wall: #0d4a50;
+  --floor: #06292e;
+  --baseboard: #2c6c72;
+  --on-wall: #e9f3f3;
+  --on-floor: #e9f3f3;
+  --wall-hover: rgba(255, 255, 255, 0.14);
+
+  --paper: #122326;
+  --paper-2: #1b3336;
+  --ink: #e9f3f3;
+  --muted: #a9c0c2;
+  --line: #2b4649;
+  --edge: #7f9a9e;
+  --focus: #ffffff;
+  --warning: #ff9aa8;
+
+  --red-deep: #7d0a1c;
+
+  --plate: #041a1d;
+  --on-plate: #ffffff;
+  --shadow: rgba(0, 0, 0, 0.45);
+
+  --chrome: #c3ccd0;
+  --car-glass: #9fcbd6;
+  --car-shadow: rgba(0, 0, 0, 0.4);
+  --cover-light: #e3e8ea;
+  --cover-mid: #aab4b9;
+  --cover-dark: #6f7a80;
+  --cover-fold: #5f6a70;
+  --cover-shine: #f5f7f8;
+  --turntable: #2a5a61;
+  --turntable-rim: #123a40;
+  --pennant-white: #e9f3f3;
+  --pennant-string: #cfe3e4;
+}
+
+/* ---------- Basics ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  font-family: 'Lexend', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--floor);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Safari before 15.4 doesn't know :focus-visible and throws those rules away. It gets plain :focus. */
+@supports not selector(:focus-visible) {
+  :focus {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .seg-item input:focus + .seg-face {
+    outline: 3px solid currentColor;
+    outline-offset: -6px;
+    border-radius: 10px;
+  }
+
+  .guess-input:focus {
+    border-color: var(--ink);
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: 8px;
+  top: -80px;
+  z-index: 20;
+  padding: 10px 14px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  top: 8px;
+}
+
+/* ---------- Buttons ---------- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.button-primary {
+  background: var(--red);
+  color: var(--on-red);
+  border-color: var(--red-deep);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28), 0 3px 0 var(--red-deep);
+}
+
+.button-primary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28), 0 1px 0 var(--red-deep);
+}
+
+.button-secondary {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.button-quiet {
+  padding: 0 10px;
+  background: transparent;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.icon-button svg {
+  width: 24px;
+  height: 24px;
+}
+
+@media (hover: hover) {
+  .button-primary:hover:not(:disabled) {
+    background: #b20d28;
+  }
+
+  .button-secondary:hover,
+  .button-quiet:hover {
+    background: var(--paper-2);
+  }
+
+  .top .icon-button:hover {
+    background: var(--wall-hover);
+  }
+
+  .dialog .icon-button:hover {
+    background: var(--paper-2);
+  }
+}
+
+/* ---------- Top bar ---------- */
+
+.top {
+  background: var(--wall);
+  color: var(--on-wall);
+}
+
+.top-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 4px 8px 4px 14px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+}
+
+.brand-star {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: var(--red);
+  stroke: var(--paper);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.top-buttons {
+  display: flex;
+}
+
+.theme-icon {
+  display: none;
+}
+
+[data-theme-setting='auto'] .theme-icon-auto,
+[data-theme-setting='light'] .theme-icon-light,
+[data-theme-setting='dark'] .theme-icon-dark {
+  display: block;
+}
+
+/* ---------- The showroom ---------- */
+
+.showroom {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--wall);
+}
+
+/* Enamel shine, and the seams between wall panels. */
+.showroom::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(
+      105deg,
+      transparent 0,
+      transparent 16%,
+      rgba(255, 255, 255, 0.13) 16%,
+      rgba(255, 255, 255, 0.13) 21%,
+      transparent 21%,
+      transparent 24%,
+      rgba(255, 255, 255, 0.08) 24%,
+      rgba(255, 255, 255, 0.08) 26%,
+      transparent 26%
+    ),
+    repeating-linear-gradient(90deg, transparent 0, transparent 149px, rgba(0, 0, 0, 0.07) 149px, rgba(0, 0, 0, 0.07) 150px);
+  pointer-events: none;
+}
+
+.pennants {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 30px;
+}
+
+.pennants svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.showroom-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 36px;
+}
+
+.sign {
+  margin: 0;
+  padding: 3px 14px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--red);
+  border-radius: 999px;
+  box-shadow: 0 2px 0 var(--shadow);
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* The floor starts partway down, so the turntable sits on it. */
+.stage-band {
+  align-self: stretch;
+  display: flex;
+  justify-content: center;
+  background-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(66% - 3px),
+    var(--baseboard) calc(66% - 3px),
+    var(--baseboard) 66%,
+    var(--floor) 66%
+  );
+}
+
+.stage {
+  width: min(62vw, 400px);
+  aspect-ratio: 400 / 190;
+}
+
+.stage svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.plate {
+  align-self: stretch;
+  margin: 0;
+  padding: 0 12px 12px;
+  background: var(--floor);
+  text-align: center;
+}
+
+.plate span {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  margin-top: -2px;
+  padding: 3px 14px;
+  background: var(--plate);
+  color: var(--on-plate);
+  border: 2px solid var(--chrome);
+  border-radius: 7px;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stage .cover {
+    transition:
+      transform 1s cubic-bezier(0.5, 0, 0.3, 1),
+      opacity 0.45s ease 0.55s;
+  }
+}
+
+.stage.is-revealing .cover {
+  transform: translate(-40px, -230px) rotate(-7deg);
+  opacity: 0;
+}
+
+/* ---------- The play area ---------- */
+
+main {
+  display: block;
+}
+
+.play {
+  position: relative;
+  width: min(760px, 100% - 8px);
+  margin: 0 auto 14px;
+  padding: 10px 8px 12px;
+  background: var(--paper);
+  border-radius: 18px;
+  box-shadow: 0 5px 0 var(--shadow);
+}
+
+.play:focus {
+  outline: none;
+}
+
+.switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.seg {
+  display: flex;
+  flex: 1 1 auto;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.seg-item {
+  position: relative;
+  flex: 1 1 auto;
+}
+
+.seg-item + .seg-item {
+  border-left: 2px solid var(--ink);
+}
+
+.seg-item input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.seg-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 10px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.seg-item input:checked + .seg-face {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.seg-item input:focus-visible + .seg-face {
+  outline: 3px solid currentColor;
+  outline-offset: -6px;
+  border-radius: 10px;
+}
+
+.seg-mark {
+  white-space: pre;
+}
+
+/* The guess box sticks to the top once you scroll, so it's always in reach. */
+.entry {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 4px -8px 0;
+  padding: 8px 8px 6px;
+  background: var(--paper);
+}
+
+.guess-form {
+  position: relative;
+  display: flex;
+  gap: 8px;
+}
+
+.combo {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.guess-input {
+  display: block;
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  font-size: 1rem;
+  background: var(--paper);
+  border: 2px solid var(--edge);
+  border-radius: 12px;
+}
+
+.guess-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.guess-input:focus-visible {
+  border-color: var(--ink);
+}
+
+.guess-input:disabled {
+  background: var(--paper-2);
+}
+
+.guess-form .button {
+  min-height: 48px;
+}
+
+.combo-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  max-height: min(340px, calc(var(--vvh, 100vh) - 84px));
+  overflow: hidden;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 0 12px 28px var(--shadow);
+}
+
+/* Why the list is asking: "More than one car fits that." */
+.combo-hint {
+  flex: none;
+  margin: 0;
+  padding: 9px 14px 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--warning);
+  border-bottom: 1px solid var(--line);
+}
+
+.combo-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.combo-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.option-make {
+  color: var(--muted);
+}
+
+.option-model {
+  font-weight: 600;
+}
+
+.option-note {
+  margin-left: auto;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.combo-option.is-guessed .option-model {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+@media (hover: hover) {
+  .combo-option:hover {
+    background: var(--paper-2);
+  }
+}
+
+.combo-option[aria-selected='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.combo-option[aria-selected='true'] span {
+  color: inherit;
+}
+
+.combo-note {
+  flex: none;
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.combo-list:not([hidden]) + .combo-note {
+  border-top: 1px solid var(--line);
+}
+
+.message {
+  margin: 8px 2px 0;
+  min-height: 1.45em;
+  font-size: 0.95rem;
+}
+
+.message.is-warning {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.message .button {
+  margin-top: 6px;
+}
+
+/* ---------- Hints, guess count, give up ---------- */
+
+/* --entry-h is the height of the guess box, which sticks to the top. Things that scroll into view stop below it. */
+.aids {
+  margin-top: 4px;
+  scroll-margin-top: var(--entry-h, 112px);
+}
+
+.aids .button {
+  scroll-margin-top: calc(var(--entry-h, 112px) + 8px);
+}
+
+.hints {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.hints:not(:empty) {
+  margin-top: 6px;
+}
+
+.hint-shown {
+  margin: 0;
+  padding: 7px 12px;
+  background: var(--paper-2);
+  border-left: 5px solid var(--orange);
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.hint-wait {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.aids-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.count {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.giveup {
+  margin-left: auto;
+}
+
+.giveup-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.giveup-ask {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* ---------- The result ---------- */
+
+.result {
+  margin-top: 12px;
+  padding: 14px;
+  background: var(--paper-2);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+}
+
+.result:focus-visible {
+  outline-offset: 3px;
+}
+
+.result-title {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.result-text {
+  margin: 4px 0 12px;
+}
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.share-fallback {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 10px;
+  font-size: 0.9rem;
+  background: var(--paper);
+  border: 2px solid var(--edge);
+  border-radius: 10px;
+  resize: vertical;
+}
+
+.result-next {
+  margin: 12px 0 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.countdown {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* ---------- Guesses and tiles ---------- */
+
+.board {
+  margin-top: 12px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 0 10px;
+  padding: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  list-style: none;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.chip {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.is-green {
+  background: var(--green);
+  color: var(--on-green);
+}
+
+.is-orange {
+  background: var(--orange);
+  color: var(--on-orange);
+}
+
+.is-red {
+  background: var(--red);
+  color: var(--on-red);
+}
+
+.columns {
+  display: none;
+}
+
+.guesses {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guess {
+  scroll-margin: calc(var(--entry-h, 112px) + 8px) 0 12px;
+}
+
+.guess-name {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.guess-number {
+  margin-right: 2px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/*
+ * Phones: four tiles on the first line, three on the second, names inside the tiles.
+ * The six tracks let the first line give Make, Body and Size more room than Country
+ * while the second line still splits into three equal parts.
+ */
+.tiles {
+  display: grid;
+  grid-template-columns: 81fr 18fr 44fr 55fr 19fr 80fr;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  grid-column: span 2;
+  min-width: 0;
+  min-height: 56px;
+  padding: 20px 3px 6px;
+  border-radius: 8px;
+  text-align: center;
+}
+
+.tile:nth-child(1),
+.tile:nth-child(4) {
+  grid-column: span 1;
+}
+
+.tile-label {
+  position: absolute;
+  top: 4px;
+  left: 6px;
+  font-size: 0.69rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.tile-mark {
+  position: absolute;
+  top: 1px;
+  right: 6px;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.tile-value {
+  max-width: 100%;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  -webkit-hyphens: auto;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
+.tile-value span {
+  display: block;
+}
+
+.guess.is-answer .guess-name {
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .guess.is-new .tile {
+    animation: tile-in 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+    animation-delay: calc(var(--i) * 130ms);
+  }
+
+  @keyframes tile-in {
+    from {
+      transform: rotateX(90deg);
+      opacity: 0;
+    }
+
+    60% {
+      opacity: 1;
+    }
+
+    to {
+      transform: rotateX(0);
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .tile,
+  .chip {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* ---------- Dialogs ---------- */
+
+.dialog {
+  width: min(560px, 100% - 24px);
+  max-height: min(86vh, 720px);
+  padding: 0;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+}
+
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Browsers from before <dialog> don't know to hide a closed one, or where to put an open one. */
+.dialog:not([open]) {
+  display: none;
+}
+
+.dialog.is-fallback {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 50;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 100vmax rgba(4, 31, 35, 0.62);
+}
+
+.dialog::backdrop {
+  background: rgba(4, 31, 35, 0.62);
+}
+
+.dialog-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 6px 6px 18px;
+  border-bottom: 2px solid var(--line);
+}
+
+.dialog-head h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.dialog-head form {
+  margin: 0;
+}
+
+.dialog-body {
+  padding: 4px 18px 18px;
+  overflow-y: auto;
+  font-size: 0.95rem;
+}
+
+.dialog-body h3 {
+  margin: 18px 0 6px;
+  font-size: 1rem;
+}
+
+.key,
+.plain {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.key li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.plain li {
+  position: relative;
+  margin: 6px 0;
+  padding-left: 16px;
+}
+
+.plain li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.55em;
+  width: 6px;
+  height: 6px;
+  background: var(--red);
+  border-radius: 50%;
+}
+
+.tile-help {
+  margin: 0;
+}
+
+.tile-help div {
+  margin: 6px 0;
+}
+
+.tile-help dt {
+  display: inline;
+  font-weight: 700;
+}
+
+.tile-help dt::after {
+  content: '.';
+}
+
+.tile-help dd {
+  display: inline;
+  margin: 0;
+}
+
+.stats {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats th,
+.stats td {
+  padding: 10px 2px;
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+}
+
+.stats thead th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.stats tbody th {
+  text-align: left;
+  font-weight: 600;
+}
+
+.stats tbody td {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.stats abbr {
+  text-decoration: none;
+}
+
+.stats-note {
+  margin: 12px 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* ---------- Footer ---------- */
+
+.foot {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 4px 16px 28px;
+  color: var(--on-floor);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.foot p {
+  margin: 6px 0;
+}
+
+/* Padded so there's enough of it to tap. */
+.foot a {
+  display: inline-block;
+  padding: 13px 8px;
+  color: inherit;
+}
+
+/* ---------- Phones with the keyboard up ---------- */
+
+/* Leave room under the page so the guess box can be scrolled to the top. */
+@media (pointer: coarse) {
+  body.is-typing main {
+    padding-bottom: 70vh;
+  }
+}
+
+/* ---------- Very narrow screens ---------- */
+
+@media (max-width: 339px) {
+  .brand {
+    font-size: 1rem;
+  }
+
+  .tile-label {
+    left: 4px;
+    font-size: 0.625rem;
+  }
+
+  .tile-mark {
+    right: 4px;
+    font-size: 0.9rem;
+  }
+}
+
+/* ---------- Bigger phones ---------- */
+
+@media (min-width: 390px) {
+  .tile-value {
+    font-size: 0.8125rem;
+  }
+}
+
+@media (min-width: 480px) {
+  .play {
+    width: min(760px, 100% - 16px);
+    padding: 12px;
+  }
+
+  .entry {
+    margin: 4px -12px 0;
+    padding: 8px 12px 6px;
+  }
+}
+
+/* ---------- Wider screens: seven tiles across, with the names in a header row ---------- */
+
+@media (min-width: 760px) {
+  .top-inner {
+    padding: 8px 12px 8px 16px;
+  }
+
+  .brand {
+    font-size: 1.4rem;
+  }
+
+  .brand-star {
+    width: 24px;
+    height: 24px;
+  }
+
+  .pennants {
+    height: 38px;
+  }
+
+  .showroom-inner {
+    padding-top: 46px;
+  }
+
+  .sign {
+    font-size: 1rem;
+    padding: 4px 18px;
+  }
+
+  .plate span {
+    font-size: 1.1rem;
+    padding: 4px 18px;
+  }
+
+  .play {
+    padding: 18px;
+  }
+
+  .switches {
+    justify-content: space-between;
+  }
+
+  .seg {
+    flex: 0 1 auto;
+  }
+
+  .seg-face {
+    padding: 0 18px;
+  }
+
+  .entry {
+    margin: 6px -18px 0;
+    padding: 10px 18px 6px;
+  }
+
+  .columns {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 8px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  .tiles {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .tile,
+  .tile:nth-child(1),
+  .tile:nth-child(4) {
+    grid-column: auto;
+    min-height: 62px;
+    padding: 10px 4px;
+  }
+
+  /* The header row carries the names here. Screen readers still get them from each tile. */
+  .tile-label {
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .tile-mark {
+    top: 2px;
+    right: 7px;
+  }
+}

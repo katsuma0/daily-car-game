@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-theme-setting="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Daily Car Game</title>
+    <meta name="description" content="There's a car under the cover. Guess it. A new one every day." />
+    <meta property="og:title" content="Daily Car Game" />
+    <meta property="og:description" content="There's a car under the cover. Guess it. A new one every day." />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#35c4c2" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="preload" href="fonts/lexend-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="modulepreload" href="js/config.js" />
+    <link rel="modulepreload" href="js/rules.js" />
+    <link rel="modulepreload" href="js/game.js" />
+    <link rel="modulepreload" href="js/storage.js" />
+    <link rel="modulepreload" href="js/art.js" />
+    <link rel="modulepreload" href="js/combobox.js" />
+    <script src="js/theme.js"></script>
+    <script src="js/failsafe.js"></script>
+    <script type="module" src="js/app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#play">Skip to the game</a>
+
+    <header class="top">
+      <div class="top-inner">
+        <h1 class="brand">
+          <svg class="brand-star" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M12 1C12.8 7.5 16.5 11.2 23 12C16.5 12.8 12.8 16.5 12 23C11.2 16.5 7.5 12.8 1 12C7.5 11.2 11.2 7.5 12 1Z" />
+          </svg>
+          Daily Car Game
+        </h1>
+        <nav class="top-buttons" aria-label="Game menu">
+          <button type="button" class="icon-button" id="help-button" aria-label="How to play" title="How to play">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2" />
+              <path d="M9.2 9.4a2.9 2.9 0 1 1 4.3 2.5c-.9.5-1.5 1.1-1.5 2.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              <circle cx="12" cy="17.2" r="1.3" fill="currentColor" />
+            </svg>
+          </button>
+          <button type="button" class="icon-button" id="stats-button" aria-label="Stats" title="Stats">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M5 20V12M12 20V4M19 20V9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+            </svg>
+          </button>
+          <button type="button" class="icon-button" id="theme-button" aria-label="Theme: auto" title="Theme: auto">
+            <svg class="theme-icon theme-icon-auto" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" />
+              <path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" />
+            </svg>
+            <svg class="theme-icon theme-icon-light" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="4.5" fill="currentColor" />
+              <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <svg class="theme-icon theme-icon-dark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" fill="currentColor" />
+            </svg>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="showroom" aria-label="The showroom">
+        <div class="pennants" id="pennants" aria-hidden="true"></div>
+        <div class="showroom-inner">
+          <p class="sign" id="sign">Daily</p>
+          <div class="stage-band">
+            <div class="stage" id="stage" role="img" aria-label="A car under a silver cover"></div>
+          </div>
+          <p class="plate"><span id="plate">Mystery car</span></p>
+        </div>
+      </section>
+
+      <section class="play" id="play" aria-labelledby="play-title" tabindex="-1">
+        <h2 class="sr-only" id="play-title">Play</h2>
+
+        <div class="switches">
+          <div class="seg" id="mode-group" role="radiogroup" aria-label="Mode">
+            <label class="seg-item">
+              <input type="radio" name="mode" value="daily" checked />
+              <span class="seg-face">Daily</span>
+            </label>
+            <label class="seg-item">
+              <input type="radio" name="mode" value="practice" />
+              <span class="seg-face">Practice</span>
+            </label>
+          </div>
+          <div class="seg" id="difficulty-group" role="radiogroup" aria-label="Difficulty">
+            <label class="seg-item">
+              <input type="radio" name="difficulty" value="easy" checked />
+              <span class="seg-face">Easy<span class="seg-mark" data-mark="easy"></span></span>
+            </label>
+            <label class="seg-item">
+              <input type="radio" name="difficulty" value="medium" />
+              <span class="seg-face">Medium<span class="seg-mark" data-mark="medium"></span></span>
+            </label>
+            <label class="seg-item">
+              <input type="radio" name="difficulty" value="hard" />
+              <span class="seg-face">Hard<span class="seg-mark" data-mark="hard"></span></span>
+            </label>
+          </div>
+        </div>
+
+        <noscript>
+          <p class="message">This game needs JavaScript. Sorry about that.</p>
+        </noscript>
+
+        <div class="entry" id="entry">
+          <form class="guess-form" id="guess-form" autocomplete="off" novalidate>
+            <label class="sr-only" for="guess-input">Guess a car</label>
+            <div class="combo">
+              <input
+                class="guess-input"
+                id="guess-input"
+                type="text"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded="false"
+                aria-controls="guess-list"
+                aria-describedby="message"
+                autocomplete="off"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
+                enterkeyhint="go"
+                placeholder="Type a car, like Civic"
+                disabled
+              />
+              <div class="combo-pop" id="guess-pop" hidden>
+                <p class="combo-hint" id="guess-hint" aria-hidden="true" hidden></p>
+                <ul class="combo-list" id="guess-list" role="listbox" aria-label="Cars that match"></ul>
+                <p class="combo-note" id="guess-note" hidden></p>
+              </div>
+            </div>
+            <button type="submit" class="button button-primary" id="guess-button" disabled>Guess</button>
+          </form>
+          <p class="message" id="message">Lifting the garage door...</p>
+        </div>
+
+        <section class="result" id="result" aria-labelledby="result-title" tabindex="-1" hidden>
+          <h2 class="result-title" id="result-title"></h2>
+          <p class="result-text" id="result-text"></p>
+          <div class="result-actions">
+            <button type="button" class="button button-primary" id="copy-button">Copy result</button>
+            <button type="button" class="button button-secondary" id="again-button" hidden>Another car</button>
+            <button type="button" class="button button-secondary" id="practice-button" hidden>Play a practice car</button>
+          </div>
+          <label class="sr-only" for="share-fallback">Your result, to copy</label>
+          <textarea class="share-fallback" id="share-fallback" rows="6" readonly hidden></textarea>
+          <p class="result-next" id="result-next" hidden></p>
+        </section>
+
+        <div class="aids" id="aids" hidden>
+          <div class="hints" id="hints"></div>
+          <div class="aids-row">
+            <p class="count" id="count"></p>
+            <div class="giveup">
+              <button type="button" class="button button-quiet" id="give-up">Give up</button>
+              <div class="giveup-confirm" id="give-up-confirm" role="group" aria-label="Give up on this car?" hidden>
+                <span class="giveup-ask">Give up on this one?</span>
+                <button type="button" class="button button-secondary" id="give-up-yes">Yes, show me</button>
+                <button type="button" class="button button-quiet" id="give-up-no">Keep guessing</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <section class="board" id="board" aria-labelledby="board-title" hidden>
+          <h2 class="sr-only" id="board-title">Your guesses, newest first</h2>
+          <ul class="legend" aria-label="What the tiles mean">
+            <li><span class="chip is-green" aria-hidden="true">=</span> match</li>
+            <li><span class="chip is-orange" aria-hidden="true">~</span> close</li>
+            <li><span class="chip is-red" aria-hidden="true">×</span> no</li>
+            <li><span class="chip is-red" aria-hidden="true">↑</span> answer is newer</li>
+            <li><span class="chip is-red" aria-hidden="true">↓</span> older</li>
+          </ul>
+          <div class="columns" id="columns" aria-hidden="true"></div>
+          <ol class="guesses" id="guesses"></ol>
+        </section>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>No accounts. No tracking. Your games are saved in this browser and nowhere else.</p>
+      <p id="storage-note" hidden>
+        This browser won't let me save anything, so your game and stats last until you close the page.
+      </p>
+      <p>
+        I drew the cars myself. They're stand-ins, not real models.
+        <a id="source-link" hidden>Spot a mistake in the data? Tell me on GitHub.</a>
+      </p>
+    </footer>
+
+    <div class="sr-only" id="announcer" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <dialog class="dialog" id="help-dialog" aria-labelledby="help-title">
+      <div class="dialog-head">
+        <h2 id="help-title">How to play</h2>
+        <form method="dialog">
+          <button class="icon-button" aria-label="Close" title="Close">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+            </svg>
+          </button>
+        </form>
+      </div>
+      <div class="dialog-body" tabindex="0">
+        <p>
+          There's a car under the cover. Guess any car and I'll show you seven tiles about your guess. Use them to
+          close in on the one I'm hiding.
+        </p>
+
+        <ul class="key">
+          <li><span class="chip is-green" aria-hidden="true">=</span> <span><strong>Green.</strong> Same as the mystery car.</span></li>
+          <li><span class="chip is-orange" aria-hidden="true">~</span> <span><strong>Orange.</strong> Close.</span></li>
+          <li><span class="chip is-red" aria-hidden="true">×</span> <span><strong>Red.</strong> Not it.</span></li>
+          <li>
+            <span class="chip is-red" aria-hidden="true">↑</span>
+            <span><strong>Arrows.</strong> First year only. Up means the mystery car is newer, down means older.</span>
+          </li>
+        </ul>
+
+        <h3>The seven tiles</h3>
+        <dl class="tile-help">
+          <div>
+            <dt>Make</dt>
+            <dd>Orange means a different make owned by the same parent company.</dd>
+          </div>
+          <div>
+            <dt>Country</dt>
+            <dd>Where the brand is from, not where the car is built. Orange means the same continent.</dd>
+          </div>
+          <div>
+            <dt>Body</dt>
+            <dd>
+              The body styles it's sold in. Green needs the same set. Orange means at least one in common. SUV
+              includes crossovers. Van includes minivans.
+            </dd>
+          </div>
+          <div>
+            <dt>Size</dt>
+            <dd><span id="help-sizes">Subcompact, Compact, Midsize, Full-size, Heavy-duty</span>. Orange means one step away.</dd>
+          </div>
+          <div>
+            <dt>Powertrain</dt>
+            <dd>
+              Everything it's been offered with in North America since 2000. Works like Body. A mild hybrid counts as
+              gas.
+            </dd>
+          </div>
+          <div>
+            <dt>First year</dt>
+            <dd>The first model year it was sold in North America under that name. Never orange.</dd>
+          </div>
+          <div>
+            <dt>Still sold</dt>
+            <dd>Whether you can still buy a new one in Canada or the US. Never orange.</dd>
+          </div>
+        </dl>
+
+        <h3>Good to know</h3>
+        <ul class="plain">
+          <li>The answer is a make and model. The year doesn't matter.</li>
+          <li>
+            Guess as many times as you like. I'll offer a hint after <span id="help-hint-1">4</span> misses and another
+            after <span id="help-hint-2">7</span>.
+          </li>
+          <li>There's one car a day for each difficulty. It changes at your midnight.</li>
+          <li>
+            Easy picks from <span id="help-easy">100</span> cars most people know. Medium picks from
+            <span id="help-medium">300</span>. Hard picks from <span id="help-hard">500</span>.
+          </li>
+          <li>
+            You can guess any of the <span id="help-total">830</span> cars in my list, whatever the difficulty.
+          </li>
+          <li>Practice gives you a random car whenever you want one. It doesn't touch your stats.</li>
+          <li>Giving up or missing a day ends your streak.</li>
+          <li>An F-250 is not an F-150, and a Civic Type R is not a Civic. Other trims count as the base car.</li>
+        </ul>
+      </div>
+    </dialog>
+
+    <dialog class="dialog" id="stats-dialog" aria-labelledby="stats-title">
+      <div class="dialog-head">
+        <h2 id="stats-title">Stats</h2>
+        <form method="dialog">
+          <button class="icon-button" aria-label="Close" title="Close">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+            </svg>
+          </button>
+        </form>
+      </div>
+      <div class="dialog-body" tabindex="0">
+        <table class="stats">
+          <caption class="sr-only">
+            Daily game stats for each difficulty
+          </caption>
+          <thead>
+            <tr>
+              <td></td>
+              <th scope="col">Played</th>
+              <th scope="col">Solved</th>
+              <th scope="col">Streak</th>
+              <th scope="col">Best</th>
+              <th scope="col"><abbr title="Average guesses per solve">Avg</abbr></th>
+            </tr>
+          </thead>
+          <tbody id="stats-body"></tbody>
+        </table>
+        <p class="stats-note" id="stats-note"></p>
+      </div>
+    </dialog>
+  </body>
+</html>
