@@ -15,7 +15,14 @@
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <link rel="preload" href="fonts/lexend-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="css/style.css" />
+    <link rel="modulepreload" href="js/config.js" />
+    <link rel="modulepreload" href="js/rules.js" />
+    <link rel="modulepreload" href="js/game.js" />
+    <link rel="modulepreload" href="js/storage.js" />
+    <link rel="modulepreload" href="js/art.js" />
+    <link rel="modulepreload" href="js/combobox.js" />
     <script src="js/theme.js"></script>
+    <script src="js/failsafe.js"></script>
     <script type="module" src="js/app.js"></script>
   </head>
   <body>
@@ -127,6 +134,7 @@
                 disabled
               />
               <div class="combo-pop" id="guess-pop" hidden>
+                <p class="combo-hint" id="guess-hint" aria-hidden="true" hidden></p>
                 <ul class="combo-list" id="guess-list" role="listbox" aria-label="Cars that match"></ul>
                 <p class="combo-note" id="guess-note" hidden></p>
               </div>

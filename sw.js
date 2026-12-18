@@ -19,6 +19,7 @@ const FILES = [
   'js/art.js',
   'js/combobox.js',
   'js/config.js',
+  'js/failsafe.js',
   'js/game.js',
   'js/rules.js',
   'js/storage.js',
@@ -34,6 +35,10 @@ const FILES = [
 
 // How long to wait for the network before using the saved copy.
 const PATIENCE_MS = 3000;
+// After one slow or failed answer, don't keep the player waiting on every other file as well:
+// for this long, saved copies go out straight away while the network catches up behind them.
+const SLOW_FOR_MS = 30000;
+let slowUntil = 0;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -55,13 +60,18 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+/** Keep a copy for later. A side job: if it fails (no room left), the answer itself is still good. */
+function keep(cache, key, response, event) {
+  event.waitUntil(cache.put(key, response.clone()).catch(() => {}));
+}
+
 /** Fonts and icons never change under the same name, so the saved copy wins. */
-async function savedFirst(key, request) {
+async function savedFirst(key, request, event) {
   const cache = await caches.open(CACHE);
   const saved = await cache.match(key);
   if (saved) return saved;
   const fresh = await fetch(request);
-  if (fresh.ok) await cache.put(key, fresh.clone());
+  if (fresh.ok) keep(cache, key, fresh, event);
   return fresh;
 }
 
@@ -70,17 +80,27 @@ async function networkFirst(key, request, event) {
   const cache = await caches.open(CACHE);
   const saved = await cache.match(key);
 
-  const fresh = fetch(request, { cache: 'no-cache' }).then(async (response) => {
-    if (response.ok) await cache.put(key, response.clone());
-    return response;
-  });
+  const asked = Date.now();
+  const fresh = fetch(request, { cache: 'no-cache' });
+  // This runs before anything below reads the answer, so the copy is taken first.
+  const settled = fresh.then(
+    (response) => {
+      if (response.ok) keep(cache, key, response, event);
+      slowUntil = Date.now() - asked < PATIENCE_MS ? 0 : Date.now() + SLOW_FOR_MS;
+    },
+    () => {
+      slowUntil = Date.now() + SLOW_FOR_MS;
+    },
+  );
   // Let a slow download finish and update the saved copy even after we've answered.
-  event.waitUntil(fresh.catch(() => {}));
+  event.waitUntil(settled);
 
   if (!saved) return fresh;
+  if (Date.now() < slowUntil) return saved;
   const tooSlow = new Promise((resolve) => setTimeout(resolve, PATIENCE_MS, null));
   try {
     const response = await Promise.race([fresh, tooSlow]);
+    if (!response) slowUntil = Date.now() + SLOW_FOR_MS;
     return response && response.ok ? response : saved;
   } catch {
     return saved;
@@ -97,5 +117,5 @@ self.addEventListener('fetch', (event) => {
   const key = url.origin + url.pathname;
   const path = url.pathname.slice(new URL(self.registration.scope).pathname.length);
   const keeps = path.startsWith('fonts/') || path.startsWith('icons/');
-  event.respondWith(keeps ? savedFirst(key, request) : networkFirst(key, request, event));
+  event.respondWith(keeps ? savedFirst(key, request, event) : networkFirst(key, request, event));
 });

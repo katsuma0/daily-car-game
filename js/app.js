@@ -13,6 +13,7 @@ import {
   pickPracticeId,
   searchCars,
   exactMatches,
+  namesWholeWords,
   HINT_KINDS,
   hintsOffered,
   missesUntilNextHint,
@@ -20,7 +21,7 @@ import {
   buildShareText,
   computeStats,
 } from './rules.js';
-import { restoreGame, toRecord, missesOf, guess, giveUp, useHint } from './game.js';
+import { restoreGame, toRecord, missesOf, guessCount, guess, giveUp, useHint } from './game.js';
 import { openStore, browserStorage, compactData } from './storage.js';
 import { carArt, coverArt, stageArt, pennantsArt } from './art.js';
 import { createCombobox } from './combobox.js';
@@ -68,6 +69,7 @@ const ui = {
   popup: $('guess-pop'),
   list: $('guess-list'),
   note: $('guess-note'),
+  hint: $('guess-hint'),
   guessButton: $('guess-button'),
   message: $('message'),
   announcer: $('announcer'),
@@ -104,16 +106,25 @@ const store = openStore(browserStorage());
 const settings = () => store.data.settings;
 
 let cars = [];
+let carsText = ''; // the car list as it was fetched, to tell when a newer one arrives
 let byId = new Map();
 const pools = {}; // difficulty id -> ids of the cars that can be the answer
 let today = dayNumber();
 let game = null;
+let ready = false; // true while there's a car list and a game to play
 let combobox = null;
 let midnightTimer = 0;
 let countdownTimer = 0;
 let announceTimer = 0;
 let copiedTimer = 0;
+let typingTimer = 0;
+let pressing = false; // a finger or mouse button is down
 let sceneKey = ''; // what the stage is showing, so it's only redrawn when that changes
+
+// How long a tap gets to land before the page gives back the room it made for the keyboard.
+const TAP_SETTLE_MS = 350;
+// How long to wait for a newer car list at midnight before carrying on with the one I have.
+const REFRESH_PATIENCE_MS = 4000;
 
 const difficultyLabel = (id = settings().difficulty) => DIFFICULTIES.find((d) => d.id === id).label;
 const answerCar = () => byId.get(game.answerId);
@@ -181,11 +192,23 @@ function dailySpoilers() {
   return ids;
 }
 
+/** Write the save, and own up in the footer if the browser won't keep it. */
+function persist() {
+  store.save();
+  ui.storageNote.hidden = store.persistent;
+}
+
+/** What the save holds for the game on screen, if anything. */
+function savedRecord() {
+  const { mode, difficulty } = settings();
+  return (mode === 'daily' ? store.data.daily[difficulty][today] : store.data.practice[difficulty]) ?? null;
+}
+
 function saveGame() {
   const { mode, difficulty } = settings();
   if (mode === 'daily') store.data.daily[difficulty][today] = toRecord(game);
   else store.data.practice[difficulty] = toRecord(game);
-  store.save();
+  persist();
 }
 
 function newPracticeGame(previousId) {
@@ -221,6 +244,18 @@ function startGame({ freshPractice = false } = {}) {
   say(game.status === 'playing' ? openingLine() : '', { spoken: '' });
 }
 
+/**
+ * Read the game on screen again from the save and redraw it, for when the save or the car list
+ * changed under it. Whatever is half typed in the guess box stays.
+ */
+function reloadGame() {
+  loadGame();
+  showGiveUpConfirm(false);
+  if (game.status !== 'playing') combobox.clear();
+  render();
+  say(game.status === 'playing' ? openingLine() : '', { spoken: '' });
+}
+
 // ---------------------------------------------------------------------------
 // Drawing
 // ---------------------------------------------------------------------------
@@ -242,9 +277,13 @@ function renderSwitches() {
   }
 }
 
-function renderScene({ reveal = false } = {}) {
+function renderSign() {
   const label = difficultyLabel();
   ui.sign.textContent = isDaily() ? `Day ${today} \u00b7 ${label}` : `Practice \u00b7 ${label}`;
+}
+
+function renderScene({ reveal = false } = {}) {
+  renderSign();
 
   const key = game.status === 'playing' ? 'covered' : game.answerId;
   if (key === sceneKey && !reveal) return;
@@ -361,7 +400,9 @@ function renderBoard({ animateNewest = false } = {}) {
   const answer = answerCar();
   const rows = [];
   // After giving up, the answer goes on top so the other rows make sense.
-  if (game.status === 'gaveup') rows.push(guessNode(answer, answer));
+  // Same for a solved game whose rows are no longer kept.
+  const over = game.status !== 'playing';
+  if (game.status === 'gaveup' || (over && game.guesses.length === 0)) rows.push(guessNode(answer, answer));
   for (let i = game.guesses.length - 1; i >= 0; i--) {
     const isNewest = i === game.guesses.length - 1;
     rows.push(guessNode(byId.get(game.guesses[i]), answer, { number: i + 1, isNew: animateNewest && isNewest }));
@@ -402,16 +443,16 @@ function renderResult() {
   if (over) {
     // Not every browser fires "blur" when a focused box is hidden, so tidy up by hand.
     ui.input.blur();
-    document.body.classList.remove('is-typing');
+    leaveTyping();
   }
   ui.entry.hidden = over;
   ui.result.hidden = !over;
   if (!over) return;
 
   const car = answerCar();
-  const count = game.guesses.length;
+  const count = guessCount(game);
   if (game.status === 'won') {
-    ui.resultTitle.textContent = count === 1 ? 'First guess. Show-off.' : `Got it in ${count}.`;
+    ui.resultTitle.textContent = count === 1 ? 'First guess. Show-off.' : count > 1 ? `Got it in ${count}.` : 'Got it.';
     ui.resultText.textContent = `It's the ${car.name}. ${hintsSentence()}`;
   } else {
     ui.resultTitle.textContent = 'Not this time.';
@@ -441,20 +482,71 @@ function render(options = {}) {
 // Playing
 // ---------------------------------------------------------------------------
 
-/** True if the date changed while the page was open, in which case the new car is loaded. */
+/** Swap in a car list. */
+function useCars(text, list) {
+  carsText = text;
+  cars = list;
+  byId = new Map(cars.map((car) => [car.id, car]));
+  for (const { id } of DIFFICULTIES) pools[id] = poolFor(cars, id).map((car) => car.id);
+  fillHelp();
+}
+
+/** Let the player play, or hold them off while there's no car list to play with. */
+function setPlayable(on) {
+  ready = on;
+  ui.input.disabled = !on;
+  ui.guessButton.disabled = !on;
+}
+
+/** Fetch the car list again. True if it changed. On any trouble, the one I have stays. */
+async function refreshCars() {
+  try {
+    const { text, list } = await loadCars({ patienceMs: REFRESH_PATIENCE_MS });
+    if (text === carsText) return false;
+    useCars(text, list);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The date changed while the page was open. Check for a newer car list first: a page that has
+ * been open for days would otherwise pick today's car from an old list, and not the car everyone
+ * else gets.
+ */
+async function newDay() {
+  // Yesterday's result card and the guess box are both about to go away. Remember if the focus was in one.
+  const hadFocus = document.activeElement === ui.input || ui.result.contains(document.activeElement);
+  if (isDaily()) {
+    // Nobody guesses until the list is settled, so everyone gets the same car on the same day.
+    setPlayable(false);
+    startGame();
+    say("It's past midnight. Getting the new car.");
+  } else {
+    renderSwitches();
+  }
+  const changed = await refreshCars();
+  if (!ready) {
+    setPlayable(true);
+    startGame();
+    if (isDaily()) say("It's past midnight. New car.");
+    if (hadFocus && !touchFirst() && game.status === 'playing') ui.input.focus({ preventScroll: true });
+  } else if (changed) {
+    reloadGame();
+  }
+}
+
+/** True if the date changed while the page was open and the new daily car is on its way. */
 function rolledOver() {
   const now = dayNumber();
   if (now === today) return false;
   today = now;
   compactData(store.data, today);
   scheduleMidnight();
-  if (isDaily()) {
-    startGame();
-    say("It's past midnight. New car.");
-    return true;
-  }
-  renderSwitches();
-  return false;
+  const daily = isDaily();
+  newDay();
+  return daily;
 }
 
 function scheduleMidnight() {
@@ -463,6 +555,67 @@ function scheduleMidnight() {
     rolledOver();
     scheduleMidnight();
   }, msUntilNextDay() + 500);
+}
+
+/**
+ * Another tab may have saved since this one last looked. Take its games and theme,
+ * but keep this tab on the mode and difficulty it's showing.
+ */
+function syncFromStorage() {
+  if (!ready || !game) return;
+  const { mode, difficulty } = settings();
+  const before = JSON.stringify(savedRecord());
+  if (!store.reload()) return;
+  settings().mode = mode;
+  settings().difficulty = difficulty;
+  applyTheme();
+  if (JSON.stringify(savedRecord()) !== before) reloadGame();
+  else renderSwitches();
+}
+
+// ---------------------------------------------------------------------------
+// Phones: room for the keyboard
+// ---------------------------------------------------------------------------
+
+/** Park the guess box at the top of the screen so the list of matches isn't under the keyboard. */
+function enterTyping() {
+  if (!touchFirst()) return;
+  clearTimeout(typingTimer);
+  document.body.classList.add('is-typing');
+  ui.entry.scrollIntoView({ block: 'start' });
+}
+
+function leaveTyping() {
+  clearTimeout(typingTimer);
+  document.body.classList.remove('is-typing');
+}
+
+/**
+ * The guess box lost focus, usually because something else was tapped. Giving the room back
+ * right away would slide that something out from under the finger before the tap lands,
+ * so wait for the tap (see the click listener in bind), or for the press to be over.
+ */
+function leaveTypingSoon() {
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => {
+    if (document.activeElement === ui.input) return;
+    if (pressing) leaveTypingSoon();
+    else leaveTyping();
+  }, TAP_SETTLE_MS);
+}
+
+/** After a guess, make sure its row can be seen. The newest row is the top one. */
+function showNewestRow() {
+  const row = ui.guesses.firstElementChild;
+  if (!row) return;
+  const box = row.getBoundingClientRect();
+  if (box.top < ui.entry.getBoundingClientRect().bottom) {
+    // It's under the guess box, or further up. Bring the hints and the tile key back with it.
+    ui.aids.scrollIntoView({ block: 'start' });
+  } else if (box.bottom > window.innerHeight) {
+    // It's below the edge of the screen. Scroll just far enough.
+    row.scrollIntoView({ block: 'end' });
+  }
 }
 
 function readOut(car, result, number) {
@@ -477,7 +630,7 @@ function finish() {
 }
 
 function tryGuess(car) {
-  if (rolledOver()) return;
+  if (!ready || rolledOver()) return;
   const outcome = guess(game, car.id);
   if (outcome === 'over') return;
   if (outcome === 'duplicate') {
@@ -504,40 +657,53 @@ function tryGuess(car) {
   if (touchFirst()) {
     // Put the keyboard away so the new row can be seen.
     ui.input.blur();
-    ui.guesses.firstElementChild?.scrollIntoView({ block: 'nearest' });
+    leaveTyping();
   } else {
-    ui.input.focus();
+    ui.input.focus({ preventScroll: true });
   }
+  showNewestRow();
 }
 
-/** The player pressed Enter or the Guess button without picking from the list. */
+/**
+ * The player pressed Enter or the Guess button without picking from the list.
+ * It only counts as a guess when the text names one car and no other: its model, its full name,
+ * a nickname, or whole words out of its name ("mach-e"). Anything looser ("saab 900" finds the
+ * Kia K900) is a suggestion, and the player gets to say yes first.
+ */
 function submitTyped() {
+  if (!ready) return;
   const text = ui.input.value.trim();
   if (!text) {
     say('Type a car first.', { tone: 'warning' });
     ui.input.focus();
     return;
   }
-  const matches = searchCars(cars, text);
+  const exact = exactMatches(cars, text);
+  const matches = exact.length === 1 ? exact : searchCars(cars, text);
   if (matches.length === 0) {
     say("I don't have that one, sorry. It didn't count as a guess.", { tone: 'warning' });
     ui.input.focus();
+    // The empty list would sit on top of that line.
+    combobox.close();
     return;
   }
-  const exact = exactMatches(cars, text);
-  const pick = matches.length === 1 ? matches[0] : exact.length === 1 ? exact[0] : null;
-  if (pick) {
+  if (exact.length === 1 || (matches.length === 1 && namesWholeWords(matches[0], text))) {
     combobox.clear();
-    tryGuess(pick);
+    tryGuess(matches[0]);
     return;
   }
+  const why =
+    matches.length === 1
+      ? `Closest I've got is the ${matches[0].name}. Pick it if that's what you meant.`
+      : 'More than one car fits that. Pick one from the list.';
   ui.input.focus();
-  combobox.highlightFirst();
-  say('More than one car fits that. Pick one from the list.', { tone: 'warning' });
+  // The open list covers the line under the guess box, so it carries the reason as well.
+  combobox.highlightFirst(why);
+  say(why, { tone: 'warning' });
 }
 
 function onGiveUp() {
-  if (rolledOver()) return;
+  if (!ready || rolledOver()) return;
   if (!giveUp(game)) return;
   saveGame();
   finish();
@@ -545,7 +711,7 @@ function onGiveUp() {
 }
 
 function onHint(kind) {
-  if (rolledOver()) return;
+  if (!ready || rolledOver()) return;
   if (!useHint(game, kind)) return;
   saveGame();
   renderHints();
@@ -567,6 +733,7 @@ function shareText() {
     difficultyLabel: difficultyLabel(),
     status: game.status,
     rows: game.guesses.map((id) => compareCars(byId.get(id), answer).tiles),
+    guesses: guessCount(game),
     hints: game.hints,
     url: onTheWeb ? location.origin + location.pathname.replace(/index\.html$/, '') : '',
   });
@@ -615,9 +782,28 @@ async function onCopy() {
 // Dialogs
 // ---------------------------------------------------------------------------
 
+const dialogOpeners = new WeakMap();
+
 function showDialog(dialog) {
-  if (typeof dialog.showModal === 'function') dialog.showModal();
-  else dialog.setAttribute('open', '');
+  if (typeof dialog.showModal === 'function') {
+    dialog.showModal();
+    return;
+  }
+  // A browser from before <dialog>: show it as a plain box on top of the page.
+  dialogOpeners.set(dialog, document.activeElement);
+  dialog.classList.add('is-fallback');
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('open', '');
+  dialog.querySelector('button')?.focus();
+}
+
+function closeDialog(dialog) {
+  if (typeof dialog.close === 'function') {
+    dialog.close();
+    return;
+  }
+  dialog.removeAttribute('open');
+  dialogOpeners.get(dialog)?.focus();
 }
 
 function openStats() {
@@ -666,6 +852,7 @@ function bind() {
     popup: ui.popup,
     list: ui.list,
     note: ui.note,
+    hint: ui.hint,
     search: (text) => searchCars(cars, text),
     fill: fillOption,
     onCount: announce,
@@ -686,18 +873,40 @@ function bind() {
     }
   });
 
-  // On a phone, park the guess box at the top so the list isn't under the keyboard.
-  ui.input.addEventListener('focus', () => {
-    if (!touchFirst()) return;
-    document.body.classList.add('is-typing');
-    ui.entry.scrollIntoView({ block: 'start' });
+  // A held-down Enter key repeats. One press, one guess.
+  ui.input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && event.repeat) event.preventDefault();
   });
-  ui.input.addEventListener('blur', () => document.body.classList.remove('is-typing'));
+
+  // The Guess button does what Enter does, so pressing it mustn't pull the focus out of the box:
+  // the list would close and forget which match was highlighted.
+  for (const type of ['pointerdown', 'mousedown']) {
+    ui.guessButton.addEventListener(type, (event) => event.preventDefault());
+  }
+
+  ui.input.addEventListener('focus', enterTyping);
+  ui.input.addEventListener('blur', leaveTypingSoon);
+  const press = (down) => () => {
+    pressing = down;
+  };
+  document.addEventListener('pointerdown', press(true), true);
+  document.addEventListener('pointerup', press(false), true);
+  document.addEventListener('pointercancel', press(false), true);
+  // The tap has landed, so the page can settle now, before the next one is aimed.
+  document.addEventListener('click', () => {
+    if (document.activeElement !== ui.input) leaveTyping();
+  });
 
   const onSwitch = (key) => (event) => {
     if (!event.target.checked) return;
     settings()[key] = event.target.value;
-    store.save();
+    persist();
+    // With no car list yet, the choice is kept for when there is one.
+    if (!ready) {
+      renderSwitches();
+      renderSign();
+      return;
+    }
     if (!rolledOver()) startGame({ freshPractice: true });
   };
   for (const input of ui.modeInputs) input.addEventListener('change', onSwitch('mode'));
@@ -709,6 +918,7 @@ function bind() {
   });
 
   ui.giveUp.addEventListener('click', () => {
+    if (!ready) return;
     showGiveUpConfirm(true);
     ui.giveUpNo.focus();
   });
@@ -720,14 +930,16 @@ function bind() {
 
   ui.copyButton.addEventListener('click', onCopy);
   ui.againButton.addEventListener('click', () => {
+    if (!ready) return;
     newPracticeGame(game.answerId);
     startGame();
     if (!touchFirst()) ui.input.focus();
     else ui.play.focus({ preventScroll: true });
   });
   ui.practiceButton.addEventListener('click', () => {
+    if (!ready) return;
     settings().mode = 'practice';
-    store.save();
+    persist();
     startGame({ freshPractice: true });
     if (!touchFirst()) ui.input.focus();
     else ui.play.focus({ preventScroll: true });
@@ -738,32 +950,43 @@ function bind() {
   ui.themeButton.addEventListener('click', () => {
     const next = THEMES[(THEMES.indexOf(settings().theme) + 1) % THEMES.length];
     settings().theme = next;
-    store.save();
+    persist();
     applyTheme();
     announce(`Theme: ${next}.`);
   });
   darkQuery.addEventListener('change', applyTheme);
 
-  // A click on the dimmed area around a dialog closes it.
   for (const dialog of [ui.helpDialog, ui.statsDialog]) {
+    // A click on the dimmed area around a dialog closes it.
     dialog.addEventListener('click', (event) => {
-      if (event.target === dialog) dialog.close();
+      if (event.target === dialog) closeDialog(dialog);
+    });
+    // The close button sits in a form. A browser from before <dialog> would send that form off
+    // and reload the page, so close it by hand everywhere.
+    dialog.querySelector('form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      closeDialog(dialog);
+    });
+    dialog.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && typeof dialog.showModal !== 'function') closeDialog(dialog);
     });
   }
 
-  // Coming back to the tab after midnight should show the new car.
+  // Coming back to the tab: another tab may have played in the meantime, and it may be past midnight.
+  const comeBack = () => {
+    if (!game) return;
+    syncFromStorage();
+    rolledOver();
+  };
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && game) rolledOver();
+    if (!document.hidden) comeBack();
   });
-  window.addEventListener('pageshow', () => game && rolledOver());
+  window.addEventListener('pageshow', comeBack);
   window.addEventListener('focus', () => game && rolledOver());
 
   // Another tab saved something. Use its version so the two don't overwrite each other.
   window.addEventListener('storage', (event) => {
-    if (!game || (event.key !== null && event.key !== STORAGE_KEY)) return;
-    if (!store.reload()) return;
-    applyTheme();
-    startGame();
+    if (event.key === null || event.key === STORAGE_KEY) syncFromStorage();
   });
 
   // Keep the list of matches inside what's left of the screen when a phone keyboard is up.
@@ -771,6 +994,14 @@ function bind() {
     const measure = () => document.documentElement.style.setProperty('--vvh', `${window.visualViewport.height}px`);
     window.visualViewport.addEventListener('resize', measure);
     measure();
+  }
+
+  // The guess box sticks to the top of the screen. The stylesheet uses its height to keep
+  // whatever scrolls into view from stopping underneath it.
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(() => {
+      document.documentElement.style.setProperty('--entry-h', `${Math.ceil(ui.entry.getBoundingClientRect().height)}px`);
+    }).observe(ui.entry);
   }
 }
 
@@ -790,14 +1021,22 @@ function drawFixtures() {
   }
 }
 
-async function loadCars() {
-  const response = await fetch('data/cars.csv');
-  if (!response.ok) throw new Error(`data/cars.csv answered ${response.status}`);
-  // No upper limit on years here: a player with a wrong clock shouldn't lose cars.
-  const { cars: list, problems } = parseCars(await response.text(), { maxYear: 9999 });
-  if (problems.length) console.warn(`Problems in data/cars.csv:\n${problems.join('\n')}`);
-  if (list.length === 0) throw new Error('data/cars.csv has no usable cars');
-  return list;
+/** Fetch and read the car list. `patienceMs` gives up after that long, for when there's already a list to fall back on. */
+async function loadCars({ patienceMs = 0 } = {}) {
+  const controller = patienceMs && 'AbortController' in window ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), patienceMs) : 0;
+  try {
+    const response = await fetch('data/cars.csv', controller ? { signal: controller.signal } : undefined);
+    if (!response.ok) throw new Error(`data/cars.csv answered ${response.status}`);
+    const text = await response.text();
+    // No upper limit on years here: a player with a wrong clock shouldn't lose cars.
+    const { cars: list, problems } = parseCars(text, { maxYear: 9999 });
+    if (problems.length) console.warn(`Problems in data/cars.csv:\n${problems.join('\n')}`);
+    if (list.length === 0) throw new Error('data/cars.csv has no usable cars');
+    return { text, list };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function registerServiceWorker() {
@@ -816,10 +1055,14 @@ async function boot() {
   applyTheme();
   drawFixtures();
   bind();
+  // Show the saved mode and difficulty straight away, not the ones written into the page.
+  renderSwitches();
+  renderSign();
   registerServiceWorker();
 
   try {
-    cars = await loadCars();
+    const { text, list } = await loadCars();
+    useCars(text, list);
   } catch (error) {
     console.error(error);
     const asFile = location.protocol === 'file:';
@@ -830,16 +1073,13 @@ async function boot() {
       asFile ? '' : h('button', { type: 'button', class: 'button button-secondary', id: 'retry-button' }, 'Try again'),
     );
     $('retry-button')?.addEventListener('click', () => location.reload());
+    // Tells js/failsafe.js that this has been dealt with.
+    document.documentElement.classList.add('is-stuck');
     return;
   }
 
-  byId = new Map(cars.map((car) => [car.id, car]));
-  for (const { id } of DIFFICULTIES) pools[id] = poolFor(cars, id).map((car) => car.id);
-  fillHelp();
-
   compactData(store.data, today);
-  ui.input.disabled = false;
-  ui.guessButton.disabled = false;
+  setPlayable(true);
   startGame();
   scheduleMidnight();
   document.documentElement.classList.add('is-ready');

@@ -7,15 +7,22 @@
  * @param {HTMLElement} options.popup        the box that holds the list and the note
  * @param {HTMLElement} options.list         the list (role="listbox")
  * @param {HTMLElement} options.note         a line under the list for "no matches" and "more"
+ * @param {HTMLElement} [options.hint]       a line above the list, for saying why the list is asking
  * @param {(text: string) => object[]} options.search
  * @param {(item: object, node: HTMLElement) => void} options.fill   draws one option
  * @param {(item: object) => void} options.onPick
  * @param {(text: string) => void} [options.onCount]   told how many matched, for screen readers
  * @param {number} [options.limit]   how many options to draw at most
  */
-export function createCombobox({ input, popup, list, note, search, fill, onPick, onCount = () => {}, limit = 40 }) {
+export function createCombobox({ input, popup, list, note, hint = null, search, fill, onPick, onCount = () => {}, limit = 40 }) {
   let items = [];
   let active = -1;
+
+  function setHint(text) {
+    if (!hint) return;
+    hint.textContent = text;
+    hint.hidden = text === '';
+  }
 
   const optionId = (index) => `${list.id}-option-${index}`;
   const isOpen = () => !popup.hidden;
@@ -45,6 +52,7 @@ export function createCombobox({ input, popup, list, note, search, fill, onPick,
   function refresh({ quiet = false } = {}) {
     const query = input.value.trim();
     setActive(-1);
+    setHint('');
     if (!query) {
       items = [];
       list.replaceChildren();
@@ -132,10 +140,13 @@ export function createCombobox({ input, popup, list, note, search, fill, onPick,
   return {
     /** The option the arrow keys are on, if any. */
     activeItem: () => (active >= 0 ? items[active] : null),
-    /** Open the list and put the highlight on the first match. */
-    highlightFirst() {
+    /** Open the list and put the highlight on the first match. `why` goes above the list. */
+    highlightFirst(why = '') {
       refresh({ quiet: true });
-      if (items.length) setActive(0);
+      if (items.length) {
+        setHint(why);
+        setActive(0);
+      }
     },
     /** Empty the box and close the list. */
     clear() {

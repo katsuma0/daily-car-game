@@ -139,6 +139,24 @@ textarea {
   outline-offset: 2px;
 }
 
+/* Safari before 15.4 doesn't know :focus-visible and throws those rules away. It gets plain :focus. */
+@supports not selector(:focus-visible) {
+  :focus {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .seg-item input:focus + .seg-face {
+    outline: 3px solid currentColor;
+    outline-offset: -6px;
+    border-radius: 10px;
+  }
+
+  .guess-input:focus {
+    border-color: var(--ink);
+  }
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -578,6 +596,17 @@ main {
   box-shadow: 0 12px 28px var(--shadow);
 }
 
+/* Why the list is asking: "More than one car fits that." */
+.combo-hint {
+  flex: none;
+  margin: 0;
+  padding: 9px 14px 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--warning);
+  border-bottom: 1px solid var(--line);
+}
+
 .combo-list {
   flex: 1 1 auto;
   min-height: 0;
@@ -662,8 +691,14 @@ main {
 
 /* ---------- Hints, guess count, give up ---------- */
 
+/* --entry-h is the height of the guess box, which sticks to the top. Things that scroll into view stop below it. */
 .aids {
   margin-top: 4px;
+  scroll-margin-top: var(--entry-h, 112px);
+}
+
+.aids .button {
+  scroll-margin-top: calc(var(--entry-h, 112px) + 8px);
 }
 
 .hints {
@@ -841,6 +876,10 @@ main {
   list-style: none;
 }
 
+.guess {
+  scroll-margin: calc(var(--entry-h, 112px) + 8px) 0 12px;
+}
+
 .guess-name {
   margin: 0 0 4px;
   font-size: 0.95rem;
@@ -968,6 +1007,21 @@ main {
 .dialog[open] {
   display: flex;
   flex-direction: column;
+}
+
+/* Browsers from before <dialog> don't know to hide a closed one, or where to put an open one. */
+.dialog:not([open]) {
+  display: none;
+}
+
+.dialog.is-fallback {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 50;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 100vmax rgba(4, 31, 35, 0.62);
 }
 
 .dialog::backdrop {
@@ -1111,7 +1165,10 @@ main {
   margin: 6px 0;
 }
 
+/* Padded so there's enough of it to tap. */
 .foot a {
+  display: inline-block;
+  padding: 13px 8px;
   color: inherit;
 }
 

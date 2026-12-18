@@ -83,6 +83,46 @@ test('the early theme script reads the same save as the game', () => {
   assert.ok(readText('js/theme.js').includes(`'${STORAGE_KEY}'`));
 });
 
+// --- When the game's own code doesn't arrive ---------------------------------------------------
+
+test('the fallback script runs first, and in browsers too old for the rest', () => {
+  const failsafeAt = html.indexOf('<script src="js/failsafe.js"></script>');
+  const appAt = html.indexOf('<script type="module" src="js/app.js"></script>');
+  assert.ok(failsafeAt > 0 && failsafeAt < appAt, 'js/failsafe.js must load as a plain script before js/app.js');
+  // Old-style JavaScript only: it has to work where modules, arrow functions and const do not.
+  const code = readText('js/failsafe.js').replace(/\/\/.*$/gm, '');
+  assert.doesNotMatch(code, /=>|\b(const|let|import|export|class|async|await)\b|`|\?\.|\?\?/);
+  // It stands down for the page's own signals, and writes into the line under the guess box.
+  const app = readText('js/app.js');
+  for (const flag of ['is-ready', 'is-stuck']) {
+    assert.ok(code.includes(`'${flag}'`) && app.includes(`classList.add('${flag}')`), `${flag} must be set by app.js and read by failsafe.js`);
+  }
+  assert.ok(code.includes("getElementById('message')") && html.includes('id="message"'));
+});
+
+test('the page preloads exactly the modules the game imports', () => {
+  const preloaded = [...html.matchAll(/<link rel="modulepreload" href="([^"]+)"/g)].map((match) => match[1]).sort();
+  const imported = new Set();
+  const follow = (file) => {
+    for (const [, target] of readText(file).matchAll(/from '\.\/([^']+)'/g)) {
+      if (!imported.has(`js/${target}`)) {
+        imported.add(`js/${target}`);
+        follow(`js/${target}`);
+      }
+    }
+  };
+  follow('js/app.js');
+  assert.deepEqual(preloaded, [...imported].sort());
+});
+
+test('dialogs can be closed where the browser has no <dialog>', () => {
+  // Without this rule such a browser shows both dialogs in the page, always.
+  assert.match(css, /\.dialog:not\(\[open\]\)\s*{\s*display:\s*none;/);
+  const app = readText('js/app.js');
+  assert.ok(!/dialog\.close\(\)/.test(app.replace(/function closeDialog[\s\S]*?\n}\n/, '')), 'close dialogs through closeDialog()');
+  assert.equal([...html.matchAll(/<form method="dialog">/g)].length, 2);
+});
+
 // --- Offline ---------------------------------------------------------------------------------
 
 const offlineFiles = [...sw.match(/const FILES = \[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
