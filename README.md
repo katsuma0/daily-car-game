@@ -63,6 +63,8 @@ Things worth knowing:
 - Adding or removing a car with a tier reshuffles the order of every pool it belongs to.
   A new `hard` car only touches Hard. A new `easy` car touches all three.
 - Games are saved by car id (`ford-f-150`), not by row number, so you can sort the file any way you like.
+- A make has one parent and one country. If one row disagrees with the rest of its make,
+  that row is the one the check drops.
 - Search nicknames ("Miata", "Vette", "G-Wagon") are in `ALSO_KNOWN_AS` in `js/config.js`.
 - To list the open questions: `grep "Confirm:" data/cars.csv`
 
@@ -94,7 +96,10 @@ The empty `.nojekyll` file tells Pages to serve the files untouched.
 ### After you change something
 
 Players get the new files the next time they open the game with a connection.
-The service worker (`sw.js`) asks the network first and only uses its saved copy when that fails.
+The service worker (`sw.js`) asks the network first and only uses its saved copy when that fails or takes too long.
+
+A page that was left open checks for a newer car list at midnight, before it puts out the new car.
+New code needs a reload.
 
 If you add, rename or remove a file the game loads, update the `FILES` list in `sw.js` and bump `VERSION` there.
 `npm test` fails if the list is out of date.
@@ -115,6 +120,7 @@ the difficulties, the search nicknames, and how long old guess lists are kept.
 | `js/app.js`, `js/combobox.js` | The page |
 | `js/art.js` | The drawings: one cover, eight generic cars |
 | `js/theme.js` | Sets light or dark before the page paints |
+| `js/failsafe.js` | Says so when the rest of the game fails to load |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and installing as an app |
 | `test/` | Tests, run with `node --test` |
 | `tools/serve.mjs` | The local server behind `npm start` |

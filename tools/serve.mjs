@@ -65,7 +65,14 @@ const server = createServer(async (request, response) => {
     return;
   }
 
-  const { pathname } = new URL(request.url, 'http://localhost');
+  let pathname;
+  try {
+    ({ pathname } = new URL(request.url, 'http://localhost'));
+  } catch {
+    // "GET //" and friends: not an address this server can make sense of.
+    send(400, 'Bad request', { 'Content-Type': 'text/plain; charset=utf-8' });
+    return;
+  }
   if (base !== '/' && pathname === base.slice(0, -1)) {
     send(301, '', { Location: base });
     return;
