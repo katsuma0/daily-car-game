@@ -51,8 +51,7 @@ export const TILES = [
   { key: 'sold', label: 'Still sold' },
 ];
 
-// Nicknames people type that aren't in the data. Each one replaces a whole word.
-// Search: a word people type -> the word in my data.
+// Search: a word people type -> the word in my data. Each one replaces a whole word.
 export const SEARCH_ALIASES = {
   chevy: 'chevrolet',
   vw: 'volkswagen',

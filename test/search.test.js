@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carId, normalize, searchCars } from '../js/rules.js';
+import { carId, exactMatches, normalize, searchCars } from '../js/rules.js';
 import { carsFrom, loadCars } from './helpers.js';
 
 const names = (cars) => cars.map((car) => car.name);
@@ -196,4 +196,16 @@ test('ids are stable and built from make and model', () => {
   assert.equal(carId('Volkswagen', 'ID.4'), 'volkswagen-id-4');
   assert.equal(carId('Land Rover', 'Range Rover Evoque'), 'land-rover-range-rover-evoque');
   assert.equal(carId('Mercedes-Benz', 'C-Class'), 'mercedes-benz-c-class');
+});
+
+test('exactMatches: what Enter can pick without asking', () => {
+  const exact = (query) => names(exactMatches(loadCars().cars, query));
+  assert.deepEqual(exact('camry'), ['Toyota Camry']);
+  assert.deepEqual(exact('F150'), ['Ford F-150']);
+  assert.deepEqual(exact('chevy camaro'), ['Chevrolet Camaro']);
+  assert.deepEqual(exact('miata'), ['Mazda MX-5 Miata']);
+  // Two cars answer to "718", so the player has to choose.
+  assert.equal(exact('718').length, 2);
+  assert.deepEqual(exact('cam'), []);
+  assert.deepEqual(exact('  '), []);
 });

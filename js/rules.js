@@ -611,6 +611,19 @@ export function searchCars(cars, rawQuery) {
   return partial ? result.slice(0, PARTIAL_LIMIT) : result;
 }
 
+/**
+ * Cars that are named exactly what the player typed, by model, full name or nickname.
+ * When there's just one, pressing Enter can pick it without opening the list.
+ */
+export function exactMatches(cars, rawQuery) {
+  const query = normalize(expandAliases(rawQuery));
+  if (!query) return [];
+  return cars.filter((car) => {
+    const { model, full, aka } = car.search;
+    return model === query || full === query || aka.includes(query);
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Hints
 // ---------------------------------------------------------------------------
