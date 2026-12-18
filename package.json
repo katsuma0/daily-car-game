@@ -1,0 +1,15 @@
+{
+  "name": "daily-car-game",
+  "version": "1.0.0",
+  "description": "A daily car guessing game. Static site, no build step.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT"
+}
