@@ -169,12 +169,11 @@ export function parseCars(csvText, { maxYear = new Date().getFullYear() + 2 } = 
   }
   const at = Object.fromEntries(COLUMNS.map((name) => [name, header.indexOf(name)]));
   const seen = new Map();
-  const makeFacts = new Map();
+  const entries = [];
 
   for (let r = 1; r < rows.length; r++) {
     const row = rows[r];
     const line = r + 1;
-    const label = () => `Line ${line} (${row[at.make] || '?'} ${row[at.model] || '?'})`;
     const rowProblems = [];
 
     if (row.length !== header.length) {
@@ -231,43 +230,65 @@ export function parseCars(csvText, { maxYear = new Date().getFullYear() + 2 } = 
       }
     }
 
-    // A make has one parent and one country. Otherwise the Make tile contradicts the others.
-    if (make && parent && country && rowProblems.length === 0) {
-      const known = makeFacts.get(make);
-      if (!known) {
-        makeFacts.set(make, { parent, country, line });
-      } else {
-        if (known.parent !== parent) {
-          rowProblems.push(`parent "${parent}" differs from line ${known.line} ("${known.parent}")`);
-        }
-        if (known.country !== country) {
-          rowProblems.push(`country "${country}" differs from line ${known.line} ("${known.country}")`);
+    entries.push({
+      label: `Line ${line} (${row[at.make] || '?'} ${row[at.model] || '?'})`,
+      line,
+      rowProblems,
+      car: {
+        id,
+        tier,
+        make,
+        model,
+        name: `${make} ${model}`,
+        parent,
+        country,
+        continent: CONTINENT_OF[country],
+        body,
+        size,
+        powertrain,
+        firstYear,
+        stillSold: soldText === 'yes',
+        note: get('note'),
+        search: searchFields(id, make, model),
+      },
+    });
+  }
+
+  // A make has one parent and one country. Otherwise the Make tile contradicts the others.
+  // Most rows win, so one mistyped row is the one that gets dropped, wherever it sits in the file.
+  const tallies = new Map(); // make -> { parent: Map(value -> { count, line }), country: the same }
+  for (const { car, line, rowProblems } of entries) {
+    if (rowProblems.length) continue;
+    if (!tallies.has(car.make)) tallies.set(car.make, { parent: new Map(), country: new Map() });
+    for (const field of ['parent', 'country']) {
+      const counts = tallies.get(car.make)[field];
+      const known = counts.get(car[field]);
+      if (known) known.count += 1;
+      else counts.set(car[field], { count: 1, line });
+    }
+  }
+  // On a tie, the value that shows up first in the file wins.
+  const winner = (counts) => {
+    let best = null;
+    for (const [value, { count, line }] of counts) {
+      if (!best || count > best.count) best = { value, count, line };
+    }
+    return best;
+  };
+
+  for (const { label, car, rowProblems } of entries) {
+    if (rowProblems.length === 0) {
+      for (const field of ['parent', 'country']) {
+        const usual = winner(tallies.get(car.make)[field]);
+        if (car[field] !== usual.value) {
+          rowProblems.push(
+            `${field} "${car[field]}" differs from the other ${car.make} rows ("${usual.value}", first on line ${usual.line})`,
+          );
         }
       }
     }
-
-    if (rowProblems.length) {
-      problems.push(`${label()}: ${rowProblems.join('; ')}.`);
-      continue;
-    }
-
-    cars.push({
-      id,
-      tier,
-      make,
-      model,
-      name: `${make} ${model}`,
-      parent,
-      country,
-      continent: CONTINENT_OF[country],
-      body,
-      size,
-      powertrain,
-      firstYear,
-      stillSold: soldText === 'yes',
-      note: get('note'),
-      search: searchFields(id, make, model),
-    });
+    if (rowProblems.length) problems.push(`${label}: ${rowProblems.join('; ')}.`);
+    else cars.push(car);
   }
 
   return { cars, problems };
@@ -553,6 +574,8 @@ const PARTIAL_LIMIT = 8;
 /**
  * Find cars by what the player typed. Case, spaces and punctuation don't matter.
  * Order: exact model matches, then models that start with the text, then everything else.
+ * A nickname from ALSO_KNOWN_AS counts as a second model name, just behind the real one.
+ * A whole make ("mazda") lists that make's cars, after any model that starts with the text.
  */
 export function searchCars(cars, rawQuery) {
   const expanded = expandAliases(rawQuery);
@@ -566,7 +589,7 @@ export function searchCars(cars, rawQuery) {
     let rank = null;
     if (model === query || full === query) rank = 0;
     else if (aka.includes(query)) rank = 0.5;
-    else if (model.startsWith(query) || make === query) rank = 1;
+    else if (model.startsWith(query)) rank = 1;
     else if (query.length >= 3 && aka.some((name) => name.startsWith(query))) rank = 1.5;
     else if (full.startsWith(query)) rank = 2;
     else if (words.some((word) => word.startsWith(query))) rank = 3;
@@ -624,6 +647,25 @@ export function exactMatches(cars, rawQuery) {
   });
 }
 
+/**
+ * True when the text is made of whole words from the car's name, in order: "mach-e" or "mache"
+ * for the Mustang Mach-E, "lightning" for the F-150 Lightning. Not "corsa" for the Corsair.
+ * When a search finds a single car and the text passes this, Enter can pick it without asking.
+ */
+export function namesWholeWords(car, rawQuery) {
+  const query = normalize(expandAliases(rawQuery));
+  if (!query) return false;
+  const { words } = car.search;
+  for (let start = 0; start < words.length; start++) {
+    let run = '';
+    for (let end = start; end < words.length && run.length < query.length; end++) {
+      run += words[end];
+      if (run === query) return true;
+    }
+  }
+  return false;
+}
+
 // ---------------------------------------------------------------------------
 // Hints
 // ---------------------------------------------------------------------------
@@ -664,13 +706,15 @@ const HINT_NAMES = { decade: 'decade', firstLetter: 'first letter' };
 /**
  * The text behind the Copy result button. Says how it went, never which car it was.
  * `rows` are compareCars(...).tiles for each guess, oldest first.
+ * `guesses` is the number of guesses, for a game whose rows are no longer kept.
  */
-export function buildShareText({ mode = 'daily', day, difficultyLabel, status, rows, hints = [], url = '' }) {
+export function buildShareText({ mode = 'daily', day, difficultyLabel, status, rows, guesses = 0, hints = [], url = '' }) {
   const title =
     mode === 'daily'
       ? `${GAME_NAME} #${day} (${difficultyLabel})`
       : `${GAME_NAME} practice (${difficultyLabel})`;
-  const count = `${rows.length} ${rows.length === 1 ? 'guess' : 'guesses'}`;
+  const total = Math.max(rows.length, guesses);
+  const count = `${total} ${total === 1 ? 'guess' : 'guesses'}`;
   const outcome = status === 'won' ? `Got it in ${count}` : `Gave up after ${count}`;
   const used = HINT_KINDS.filter((kind) => hints.includes(kind)).map((kind) => HINT_NAMES[kind]);
   const hintLine = used.length ? `Hints: ${used.join(', ')}` : 'No hints';
@@ -687,6 +731,12 @@ export function buildShareText({ mode = 'daily', day, difficultyLabel, status, r
 // Stats
 // ---------------------------------------------------------------------------
 
+/** True for a day number written the one normal way: "12", "0", "-3". Not "012", "1e3" or "-0". */
+export function isDayKey(key) {
+  const day = Number(key);
+  return Number.isSafeInteger(day) && String(day) === String(key);
+}
+
 /**
  * Work out the stats for one difficulty from its saved daily games.
  * `records` maps a day number to { s: 'playing' | 'won' | 'gaveup', n: guessCount }.
@@ -695,8 +745,9 @@ export function buildShareText({ mode = 'daily', day, difficultyLabel, status, r
  */
 export function computeStats(records, today) {
   const days = Object.keys(records || {})
+    .filter((key) => isDayKey(key) && records[key] !== null && typeof records[key] === 'object')
     .map(Number)
-    .filter((day) => Number.isInteger(day) && day <= today)
+    .filter((day) => day <= today)
     .sort((a, b) => a - b);
 
   let played = 0;

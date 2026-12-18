@@ -111,6 +111,27 @@ test('the check fails when one make has two parents or two countries', () => {
   assert.match(problemsFor(GOOD, 'easy,Ford,Focus,Ford,Germany,Sedan,Compact,Gas,2000,no,')[0], /country/);
 });
 
+test('one row with the wrong parent or country is the row that goes, wherever it sits', () => {
+  const wrong = 'easy,Ford,Focus,General Motors,Germany,Sedan,Compact,Gas,2000,no,';
+  const others = [GOOD, GOOD.replace('F-150', 'F-250'), GOOD.replace('F-150', 'F-350')];
+  for (const lines of [[wrong, ...others], [...others, wrong], [others[0], wrong, others[1], others[2]]]) {
+    const { cars, problems } = parseCars([HEADER, ...lines].join('\n'));
+    assert.deepEqual(cars.map((car) => car.model).sort(), ['F-150', 'F-250', 'F-350']);
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /Focus/);
+    assert.match(problems[0], /parent "General Motors" differs/);
+    assert.match(problems[0], /country "Germany" differs/);
+  }
+  // One against one: the row that comes first in the file is kept.
+  const tie = parseCars([HEADER, wrong, GOOD].join('\n'));
+  assert.deepEqual(tie.cars.map((car) => car.model), ['Focus']);
+  assert.equal(tie.problems.length, 1);
+  // A row that's already broken doesn't get a vote.
+  const broken = 'easy,Ford,Fiesta,General Motors,Germany,Spaceship,Compact,Gas,2000,no,';
+  const voted = parseCars([HEADER, broken, broken.replace('Fiesta', 'Flex'), GOOD].join('\n'));
+  assert.deepEqual(voted.cars.map((car) => car.model), ['F-150']);
+});
+
 test('a bad row is left out instead of breaking the rest', () => {
   const { cars, problems } = parseCars([HEADER, GOOD, 'easy,Broken,,,,,,,,,', GOOD.replace('F-150', 'F-250')].join('\n'));
   assert.equal(problems.length, 1);

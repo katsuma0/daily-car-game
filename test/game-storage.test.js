@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { restoreGame, toRecord, guess, giveUp, useHint, missesOf } from '../js/game.js';
+import { restoreGame, toRecord, guess, giveUp, useHint, missesOf, guessCount } from '../js/game.js';
 import { openStore, cleanData, compactData } from '../js/storage.js';
 import { STORAGE_KEY, KEEP_GUESSES_DAYS, HINT_AFTER_MISSES } from '../js/config.js';
 
@@ -30,6 +30,46 @@ test('a saved game keeps its own car, even if today would now pick another', () 
 test('a save whose car has left the data starts over', () => {
   const game = restoreGame({ a: 'gone', g: ['a'], h: [], s: 'playing' }, byId, 'c');
   assert.deepEqual(game, { answerId: 'c', guesses: [], hints: [], status: 'playing' });
+});
+
+test('a finished day stays finished after its guess list has been trimmed away', () => {
+  // What compactData leaves behind. It can reach today if the clock was once set ahead.
+  const won = restoreGame({ s: 'won', n: 3, h: ['decade'] }, byId, 'c');
+  assert.deepEqual(won, { answerId: 'c', guesses: [], hints: ['decade'], status: 'won', savedCount: 3 });
+  assert.equal(guessCount(won), 3);
+  assert.equal(guess(won, 'a'), 'over', 'no playing it again');
+  assert.equal(giveUp(won), false);
+  // Saving it again doesn't lose the count.
+  assert.deepEqual(toRecord(won), { a: 'c', g: [], h: ['decade'], s: 'won', n: 3 });
+
+  const gaveUp = restoreGame({ s: 'gaveup', n: 0, h: [] }, byId, 'c');
+  assert.equal(gaveUp.status, 'gaveup');
+  assert.equal(guessCount(gaveUp), 0);
+
+  // An unfinished one has nothing worth keeping, so it starts over.
+  assert.deepEqual(restoreGame({ s: 'playing', n: 2, h: [] }, byId, 'c'), {
+    answerId: 'c',
+    guesses: [],
+    hints: [],
+    status: 'playing',
+  });
+});
+
+test('a finished game whose car has left the data stays finished, on the car the day has now', () => {
+  const game = restoreGame({ a: 'gone', g: ['a', 'gone'], h: [], s: 'won', n: 2 }, byId, 'c');
+  assert.equal(game.status, 'won');
+  assert.equal(game.answerId, 'c');
+  assert.equal(guessCount(game), 2);
+  // With no car to fall back on (practice), there's nothing to show, so it's a new game.
+  assert.equal(restoreGame({ a: 'gone', g: ['a'], h: [], s: 'gaveup', n: 1 }, byId, null).status, 'playing');
+});
+
+test('the guess count of a normal game is the length of its list', () => {
+  const game = restoreGame(undefined, byId, 'c');
+  assert.equal(guessCount(game), 0);
+  guess(game, 'a');
+  guess(game, 'b');
+  assert.equal(guessCount(game), 2);
 });
 
 test('guesses that have left the data are dropped, the rest stay in order', () => {
@@ -135,7 +175,7 @@ test('reload picks up what another tab saved, without swapping the data object',
   assert.equal(openStore(null).reload(), false);
 });
 
-test('storage that fills up later stops saving but does not throw', () => {
+test('storage that fills up later stops saving but does not throw, and picks up again when there is room', () => {
   let full = false;
   const backend = fakeBackend();
   const store = openStore({
@@ -147,8 +187,16 @@ test('storage that fills up later stops saving but does not throw', () => {
   });
   assert.equal(store.save(), true);
   full = true;
+  store.data.daily.easy[2] = { a: 'c', g: ['a'], h: [], s: 'playing', n: 1 };
   assert.equal(store.save(), false);
   assert.equal(store.persistent, false);
+  assert.equal(store.reload(), false, 'never swap unsaved moves for an older save');
+  assert.equal(JSON.parse(backend.items.get(STORAGE_KEY)).daily.easy[2], undefined);
+
+  full = false;
+  assert.equal(store.save(), true);
+  assert.equal(store.persistent, true);
+  assert.deepEqual(JSON.parse(backend.items.get(STORAGE_KEY)).daily.easy[2].g, ['a']);
 });
 
 test('a broken save file is replaced with a fresh one', () => {
@@ -175,6 +223,14 @@ test('odd values in a save are cleaned up, good ones kept', () => {
   assert.deepEqual(data.practice.medium, { a: 'b', g: ['a'], h: [], s: 'won', n: 1 });
   assert.deepEqual(cleanData(null).daily, { easy: {}, medium: {}, hard: {} });
   assert.deepEqual(cleanData([1, 2]).practice, { easy: null, medium: null, hard: null });
+});
+
+test('day numbers written oddly are thrown out, so no day is counted twice', () => {
+  const record = { a: 'c', g: ['a', 'c'], h: [], s: 'won', n: 2 };
+  const data = cleanData({
+    daily: { easy: { 2: record, '02': record, '2.0': record, '-0': record, '+3': record, '1e1': record, ' 4': record, 0: record, '-3': record } },
+  });
+  assert.deepEqual(Object.keys(data.daily.easy).sort(), ['-3', '0', '2']);
 });
 
 test('old days keep their result but drop their guess lists', () => {

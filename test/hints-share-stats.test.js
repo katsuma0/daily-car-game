@@ -125,6 +125,11 @@ test('share text never gives the car away', () => {
   assert.ok(!text.includes('1990s'));
 });
 
+test('share text: a game whose rows are no longer kept still says how many guesses it took', () => {
+  const text = buildShareText({ day: 2, difficultyLabel: 'Easy', status: 'won', rows: [], guesses: 3 });
+  assert.equal(text, `${GAME_NAME} #2 (Easy)\nGot it in 3 guesses. No hints.`);
+});
+
 test('share text: very long games are trimmed to the last rows', () => {
   const one = rowsFor(['Ford F-150'], 'Toyota Tacoma')[0];
   const rows = Array.from({ length: SHARE_MAX_ROWS + 9 }, () => one);
@@ -197,6 +202,14 @@ test('stats: an unfinished game counts as played only once the day is over', () 
   assert.equal(computeStats({ 5: playing(3) }, 6).played, 1);
   assert.equal(computeStats({ 5: playing(0) }, 6).played, 0);
   assert.equal(computeStats({ 5: gaveUp(0) }, 5).played, 1);
+});
+
+test('stats: a damaged save never trips the count', () => {
+  const won = { s: 'won', n: 3 };
+  const records = { 5: won, '06': won, '-0': won, '1e1': won, junk: won, 7: null, 8: 'won', 9: 4 };
+  assert.doesNotThrow(() => computeStats(records, 10));
+  assert.deepEqual(computeStats(records, 10), { played: 1, solved: 1, streak: 0, best: 1, average: 3 });
+  assert.deepEqual(computeStats(null, 10), { played: 0, solved: 0, streak: 0, best: 0, average: null });
 });
 
 test('stats: days in the future are ignored', () => {

@@ -2,6 +2,7 @@
 // No DOM code here; the backend is passed in so tests can use a fake one.
 
 import { STORAGE_KEY, KEEP_GUESSES_DAYS, DIFFICULTIES } from './config.js';
+import { isDayKey } from './rules.js';
 
 const THEMES = ['auto', 'light', 'dark'];
 const MODES = ['daily', 'practice'];
@@ -45,7 +46,8 @@ export function cleanData(raw) {
   for (const id of difficultyIds) {
     const days = isObject(raw.daily) && isObject(raw.daily[id]) ? raw.daily[id] : {};
     for (const [day, record] of Object.entries(days)) {
-      const cleaned = /^-?\d+$/.test(day) ? cleanRecord(record) : null;
+      // Only day numbers written the normal way. "02" would be a second copy of day 2.
+      const cleaned = isDayKey(day) ? cleanRecord(record) : null;
       if (cleaned) data.daily[id][day] = cleaned;
     }
     const practice = isObject(raw.practice) ? cleanRecord(raw.practice[id]) : null;
@@ -72,6 +74,7 @@ export function compactData(data, today) {
 /**
  * Open the save file. `backend` is localStorage or anything with getItem and setItem.
  * If it is missing or throws, the game still runs and `persistent` is false.
+ * `persistent` says how the last write went.
  */
 export function openStore(backend) {
   let persistent = true;
@@ -107,15 +110,16 @@ export function openStore(backend) {
         return false;
       }
     },
+    /** Write everything out. Tries every time, so a full disk that gets cleared starts saving again. */
     save() {
-      if (!persistent) return false;
+      if (!backend) return false;
       try {
         backend.setItem(STORAGE_KEY, JSON.stringify(data));
-        return true;
+        persistent = true;
       } catch {
         persistent = false;
-        return false;
       }
+      return persistent;
     },
   };
 }

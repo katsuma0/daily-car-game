@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carId, exactMatches, normalize, searchCars } from '../js/rules.js';
+import { carId, exactMatches, namesWholeWords, normalize, searchCars } from '../js/rules.js';
 import { carsFrom, loadCars } from './helpers.js';
 
 const names = (cars) => cars.map((car) => car.name);
@@ -110,7 +110,7 @@ test('nicknames', () => {
   assert.equal(find('t-bird')[0], 'Ford Thunderbird');
   assert.equal(find('vette')[0], 'Chevrolet Corvette');
   assert.equal(find('dodge ram 1500')[0], 'Ram 1500');
-  assert.equal(find('dodge ram')[0].startsWith('Ram '), true);
+  assert.ok(find('dodge ram').slice(0, 3).includes('Ram 1500'));
   assert.ok(find('benz').every((name) => name.startsWith('Mercedes-Benz ')));
 });
 
@@ -153,10 +153,27 @@ test('a match never straddles the make and the model', () => {
   assert.ok(!find('m3').includes('Ram 3500'));
 });
 
-test('typing a make lists that make first', () => {
-  assert.deepEqual(find('ram').slice(0, 3), ['Ram 1500', 'Ram 2500', 'Ram 3500']);
-  assert.equal(find('genesis')[0], 'Hyundai Genesis');
-  assert.equal(find('genesis')[1], 'Genesis G70');
+test('a make typed on its own lists its cars, after the models that start with the text', () => {
+  assert.deepEqual(find('ram').slice(0, 4), ['Dodge Ram Van', 'Ram 1500', 'Ram 2500', 'Ram 3500']);
+  assert.deepEqual(find('genesis').slice(0, 3), ['Hyundai Genesis', 'Hyundai Genesis Coupe', 'Genesis G70']);
+  assert.deepEqual(find('hummer').slice(0, 2), ['GMC Hummer EV', 'Hummer H1']);
+});
+
+test('on the real data: exact models, then models that start with the text, then the rest', () => {
+  const { cars } = loadCars();
+  // Every make, plus a handful of words that are both a make and the start of a model.
+  const queries = new Set([...cars.map((car) => car.make), 'ram', 'genesis', 'mazda', 'mini', 'civic', 'f', 'gr', 's']);
+  for (const query of queries) {
+    const text = normalize(query);
+    // A nickname ("Miata", "Vette") counts as the car's name when it's typed in full.
+    const group = (car) => {
+      if (car.search.model === text || car.search.full === text || car.search.aka.includes(text)) return 0;
+      if (car.search.model.startsWith(text)) return 1;
+      return 2;
+    };
+    const groups = searchCars(cars, query).map(group);
+    assert.deepEqual(groups, [...groups].sort(), `"${query}" lists a weaker match above a stronger one`);
+  }
 });
 
 test('nothing typed, or nonsense, finds nothing', () => {
@@ -208,4 +225,62 @@ test('exactMatches: what Enter can pick without asking', () => {
   assert.equal(exact('718').length, 2);
   assert.deepEqual(exact('cam'), []);
   assert.deepEqual(exact('  '), []);
+});
+
+test('namesWholeWords: text made of whole words from the name, and nothing looser', () => {
+  const { cars } = loadCars();
+  const car = (name) => cars.find((c) => c.name === name);
+  const yes = [
+    ['Ford Mustang Mach-E', 'mach-e'],
+    ['Ford Mustang Mach-E', 'Mach E'],
+    ['Ford Mustang Mach-E', 'mache'],
+    ['Ford Mustang Mach-E', 'mustang mach'],
+    ['Ford F-150 Lightning', 'lightning'],
+    ['Ford F-150 Lightning', 'f150'],
+    ['Ford F-150 Lightning', 'ford f-150'],
+    ['Honda Civic Type R', 'type r'],
+    ['Toyota Camry Solara', 'solara'],
+    ['Chevrolet Bolt EUV', 'chevy bolt'],
+    ['Toyota Tacoma', 'toyota'],
+  ];
+  for (const [name, text] of yes) assert.equal(namesWholeWords(car(name), text), true, `"${text}" for the ${name}`);
+  const no = [
+    ['Lincoln Corsair', 'corsa'],
+    ['Maserati Quattroporte', 'quattro'],
+    ['Kia K900', '900'],
+    ['Kia K900', 'saab 900'],
+    ['Kia Carnival', 'niva'],
+    ['Toyota Tacoma', 'tacom'],
+    ['Ford Mustang Mach-E', 'ford mach-e'],
+    ['Ford Mustang Mach-E', 'e mach'],
+    ['Acura EL', 'el camino'],
+    ['Toyota Tacoma', ''],
+    ['Toyota Tacoma', '---'],
+  ];
+  for (const [name, text] of no) assert.equal(namesWholeWords(car(name), text), false, `"${text}" for the ${name}`);
+});
+
+test('what Enter may guess without asking: one exact name, or the only match spelled in whole words', () => {
+  const { cars } = loadCars();
+  // The same decision the page makes in submitTyped.
+  const enter = (text) => {
+    const exact = exactMatches(cars, text);
+    const matches = exact.length === 1 ? exact : searchCars(cars, text);
+    const sure = exact.length === 1 || (matches.length === 1 && namesWholeWords(matches[0], text));
+    return sure ? matches[0].name : null;
+  };
+  assert.equal(enter('camry'), 'Toyota Camry');
+  assert.equal(enter('f150'), 'Ford F-150');
+  assert.equal(enter('honda civic'), 'Honda Civic');
+  assert.equal(enter('miata'), 'Mazda MX-5 Miata');
+  assert.equal(enter('mach-e'), 'Ford Mustang Mach-E');
+  assert.equal(enter('lightning'), 'Ford F-150 Lightning');
+  // Cars I don't have, which a loose search pins on something else. None of these may count.
+  for (const text of ['saab 900', 'el camino', 'opel corsa', 'ferrari f40', 'audi quattro', 'ram 4500', '442', 'lada niva']) {
+    assert.equal(enter(text), null, `"${text}" must not be guessed for the player`);
+  }
+  // Half a name, or a name two cars share.
+  for (const text of ['tacom', 'corsa', 'quattro', '718', 'super duty', 'silverado 2', 'ford']) {
+    assert.equal(enter(text), null, `"${text}" needs a pick from the list`);
+  }
 });
